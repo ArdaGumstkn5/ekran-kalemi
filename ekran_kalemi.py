@@ -1,4 +1,5 @@
 import sys
+import os
 import math
 import time
 from PyQt6.QtWidgets import (
@@ -10,6 +11,17 @@ from PyQt6.QtGui import (
     QPainter, QPen, QColor, QPixmap, QKeySequence,
     QShortcut, QPolygonF, QBrush, QTabletEvent, QIcon
 )
+
+
+def kaynak_yolu(dosya_adi: str) -> str:
+    """PyInstaller (--onefile / --onedir) ve MSIX paketlerinde dosya yolunu doğru çözer."""
+    if hasattr(sys, "_MEIPASS"):
+        return os.path.join(sys._MEIPASS, dosya_adi)
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    yol = os.path.join(base_dir, dosya_adi)
+    if os.path.exists(yol):
+        return yol
+    return os.path.join(os.path.abspath("."), dosya_adi)
 
 
 def create_tool_icon(tool_name: str, color_hex: str = "#f0f0f5") -> QIcon:
@@ -904,6 +916,10 @@ class GlobalTabletFilter(QWidget):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    ikon_dosyasi = kaynak_yolu("ikon.ico")
+    if os.path.exists(ikon_dosyasi):
+        app.setWindowIcon(QIcon(ikon_dosyasi))
+
     canvas = ScreenCanvas()
     tablet_filter = GlobalTabletFilter(canvas)
     app.installEventFilter(tablet_filter)
