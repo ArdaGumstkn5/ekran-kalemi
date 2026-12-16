@@ -2,14 +2,16 @@ import sys
 import os
 import math
 import time
+import random
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QHBoxLayout, QPushButton, QFrame,
     QSlider, QLabel, QGraphicsDropShadowEffect
 )
-from PyQt6.QtCore import Qt, QPoint, QPointF, QTimer, QEvent, QSize
+from PyQt6.QtCore import Qt, QPoint, QPointF, QTimer, QEvent, QSize, QRectF
 from PyQt6.QtGui import (
     QPainter, QPen, QColor, QPixmap, QKeySequence,
-    QShortcut, QPolygonF, QBrush, QTabletEvent, QIcon
+    QShortcut, QPolygonF, QBrush, QTabletEvent, QIcon,
+    QLinearGradient, QPainterPath
 )
 
 
@@ -33,7 +35,6 @@ def create_tool_icon(tool_name: str, color_hex: str = "#f0f0f5") -> QIcon:
     c = QColor(color_hex)
 
     if tool_name == "fountain":
-        # Dolma kalem ucu
         p.setPen(QPen(c, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         poly = QPolygonF([QPointF(16, 4), QPointF(24, 18), QPointF(20, 27), QPointF(12, 27), QPointF(8, 18)])
         p.drawPolygon(poly)
@@ -42,28 +43,24 @@ def create_tool_icon(tool_name: str, color_hex: str = "#f0f0f5") -> QIcon:
         p.drawEllipse(QPointF(16, 18), 2.2, 2.2)
 
     elif tool_name == "ballpoint":
-        # Tükenmez kalem (diyagonal ince çizgi ve uç)
         p.setPen(QPen(c, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         p.drawLine(QPointF(7, 25), QPointF(23, 9))
         p.setBrush(QBrush(c))
         p.drawPolygon(QPolygonF([QPointF(5, 27), QPointF(7, 21), QPointF(11, 25)]))
 
     elif tool_name == "brush":
-        # Fırça ucu
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QBrush(c))
         p.drawEllipse(QPointF(18, 12), 6.5, 6.5)
         p.drawPolygon(QPolygonF([QPointF(12, 13), QPointF(23, 17), QPointF(7, 27)]))
 
     elif tool_name == "highlighter":
-        # Kesik uçlu fosforlu kalem
         p.setPen(QPen(c, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         p.drawPolygon(QPolygonF([QPointF(11, 6), QPointF(21, 6), QPointF(21, 20), QPointF(11, 20)]))
         p.setBrush(QBrush(c))
         p.drawPolygon(QPolygonF([QPointF(11, 20), QPointF(21, 20), QPointF(18, 27), QPointF(11, 25)]))
 
     elif tool_name == "laser":
-        # Lazer işaretçi halkası
         p.setPen(QPen(QColor("#ff4757"), 2.2))
         p.drawEllipse(QPointF(16, 16), 9, 9)
         p.setPen(Qt.PenStyle.NoPen)
@@ -71,7 +68,6 @@ def create_tool_icon(tool_name: str, color_hex: str = "#f0f0f5") -> QIcon:
         p.drawEllipse(QPointF(16, 16), 3.8, 3.8)
 
     elif tool_name == "arrow":
-        # Başı yuvarlak daireli ok
         p.setPen(QPen(c, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         p.drawLine(QPointF(8, 24), QPointF(23, 9))
         p.setBrush(QBrush(c))
@@ -79,7 +75,6 @@ def create_tool_icon(tool_name: str, color_hex: str = "#f0f0f5") -> QIcon:
         p.drawPolygon(QPolygonF([QPointF(25, 7), QPointF(17, 8), QPointF(24, 15)]))
 
     elif tool_name == "eraser":
-        # Silgi ikonu
         p.setPen(QPen(c, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         p.drawRoundedRect(6, 10, 20, 13, 3, 3)
         p.drawLine(QPointF(14, 10), QPointF(14, 23))
@@ -89,6 +84,15 @@ def create_tool_icon(tool_name: str, color_hex: str = "#f0f0f5") -> QIcon:
         p.drawArc(8, 10, 16, 14, 0, 180 * 16)
         p.drawLine(QPointF(8, 17), QPointF(5, 13))
         p.drawLine(QPointF(8, 17), QPointF(12, 13))
+
+    elif tool_name == "notebook":
+        # Defter sayfası ikonu
+        p.setPen(QPen(c, 2.1, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.drawRoundedRect(7, 4, 18, 24, 2.5, 2.5)
+        p.drawLine(QPointF(11, 5), QPointF(11, 27))
+        p.drawLine(QPointF(14, 11), QPointF(22, 11))
+        p.drawLine(QPointF(14, 16), QPointF(22, 16))
+        p.drawLine(QPointF(14, 21), QPointF(20, 21))
 
     elif tool_name == "desktop":
         p.setPen(QPen(c, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
@@ -109,6 +113,118 @@ def create_tool_icon(tool_name: str, color_hex: str = "#f0f0f5") -> QIcon:
 
     p.end()
     return QIcon(pix)
+
+
+def build_notebook_page(size: QSize, dpr: float, paper_style: str = "lined") -> QPixmap:
+    """Sıcak fildişi kağıt dokusu, lif tanecikleri, cilt gölgesi ve kenar çizgili gerçekçi defter sayfası üretir."""
+    w = size.width()
+    h = size.height()
+    phys_size = size * dpr
+    page = QPixmap(phys_size)
+    page.setDevicePixelRatio(dpr)
+
+    p = QPainter(page)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+    # 1. Doğal sıcak krem / fildişi kağıt zemini (hafif ışık geçişli)
+    bg_grad = QLinearGradient(0, 0, w, h)
+    bg_grad.setColorAt(0.0, QColor("#fcf8ef"))
+    bg_grad.setColorAt(0.55, QColor("#f8f2e4"))
+    bg_grad.setColorAt(1.0, QColor("#f2ead8"))
+    p.fillRect(0, 0, w, h, bg_grad)
+
+    # 2. Doğal kağıt lifleri ve mikro doku tanecikleri
+    rng = random.Random(42)
+    fiber_count = int((w * h) / 420)
+    for _ in range(fiber_count):
+        fx = rng.uniform(0, w)
+        fy = rng.uniform(0, h)
+        if rng.random() < 0.72:
+            p.setPen(QPen(QColor(175, 160, 132, rng.randint(12, 26)), 1.0))
+            p.drawPoint(QPointF(fx, fy))
+        else:
+            p.setPen(QPen(QColor(255, 255, 255, rng.randint(25, 45)), 1.0))
+            p.drawPoint(QPointF(fx, fy))
+
+    # 3. Üst boşluk ve satır / kare / nokta çizgileri
+    header_y = 104
+    line_gap = 36
+    margin_x = max(110, int(w * 0.085))
+
+    if paper_style == "lined":
+        # Üst başlık çift çizgisi
+        p.setPen(QPen(QColor(126, 152, 184, 125), 1.3))
+        p.drawLine(QPointF(0, header_y - 4), QPointF(w, header_y - 4))
+        p.setPen(QPen(QColor(126, 152, 184, 85), 1.0))
+        p.drawLine(QPointF(0, header_y), QPointF(w, header_y))
+
+        # Yatay defter çizgileri
+        line_pen = QPen(QColor(135, 162, 194, 92), 1.05)
+        p.setPen(line_pen)
+        y = header_y + line_gap
+        while y < h - 24:
+            p.drawLine(QPointF(0, y), QPointF(w, y))
+            y += line_gap
+
+        # Sol kırmızı/pembe dikey kenar boşluğu çizgisi (klasik çift çizgi)
+        p.setPen(QPen(QColor(216, 102, 108, 135), 1.25))
+        p.drawLine(QPointF(margin_x, 0), QPointF(margin_x, h))
+        p.setPen(QPen(QColor(216, 102, 108, 70), 1.0))
+        p.drawLine(QPointF(margin_x + 4, 0), QPointF(margin_x + 4, h))
+
+    elif paper_style == "grid":
+        # Kareli defter (ince matematik karesi)
+        grid_step = 32
+        p.setPen(QPen(QColor(135, 162, 194, 78), 1.0))
+        x = grid_step
+        while x < w:
+            p.drawLine(QPointF(x, 0), QPointF(x, h))
+            x += grid_step
+        y = grid_step
+        while y < h:
+            p.drawLine(QPointF(0, y), QPointF(w, y))
+            y += grid_step
+
+        # Sol kırmızı kenar çizgisi
+        p.setPen(QPen(QColor(216, 102, 108, 120), 1.2))
+        p.drawLine(QPointF(margin_x, 0), QPointF(margin_x, h))
+
+    elif paper_style == "dotted":
+        # Noktalı ajanda sayfası
+        dot_step = 32
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QBrush(QColor(135, 152, 178, 125)))
+        y = dot_step
+        while y < h - 16:
+            x = dot_step
+            while x < w - 16:
+                p.drawEllipse(QPointF(x, y), 1.35, 1.35)
+                x += dot_step
+            y += dot_step
+
+    # 4. Sol kenar gerçekçi defter cilt / kıvrım gölgesi ve delikler
+    spine_grad = QLinearGradient(0, 0, 38, 0)
+    spine_grad.setColorAt(0.0, QColor(72, 62, 48, 55))
+    spine_grad.setColorAt(0.45, QColor(110, 96, 76, 18))
+    spine_grad.setColorAt(1.0, QColor(255, 255, 255, 0))
+    p.fillRect(0, 0, 38, h, spine_grad)
+
+    # Klasör delikleri (3 adet gerçekçi gölgeli delik)
+    hole_x = 34
+    for ratio in (0.18, 0.50, 0.82):
+        hy = h * ratio
+        p.setPen(QPen(QColor(165, 152, 130, 110), 1.4))
+        p.setBrush(QBrush(QColor(225, 217, 202, 210)))
+        p.drawEllipse(QPointF(hole_x, hy), 9.5, 9.5)
+
+    # 5. Sağ ve alt kenar çok hafif kağıt derinlik vinyeti
+    right_grad = QLinearGradient(w - 22, 0, w, 0)
+    right_grad.setColorAt(0.0, QColor(0, 0, 0, 0))
+    right_grad.setColorAt(1.0, QColor(90, 78, 60, 26))
+    p.fillRect(w - 22, 0, 22, h, right_grad)
+
+    p.end()
+    return page
 
 
 class BrushPreviewDot(QWidget):
@@ -244,10 +360,8 @@ class FloatingToolbar(QFrame):
         layout.setContentsMargins(10, 7, 10, 7)
         layout.setSpacing(4)
 
-        # Sol tutamaç
         layout.addWidget(DragHandle(self))
 
-        # Kalem Çeşitleri ve Araçlar
         tools_config = [
             ("fountain", "Dolma", "Dolma Kalem (Baskı ve hıza duyarlı)"),
             ("ballpoint", "Tükenmez", "Tükenmez Kalem (Sabit net kalınlık)"),
@@ -272,7 +386,6 @@ class FloatingToolbar(QFrame):
         self.tool_buttons["fountain"].setChecked(True)
         layout.addWidget(make_divider())
 
-        # Modern Pastel & Canlı Renk Paleti
         colors = [
             "#ff4757", "#ff7f50", "#ffdd59",
             "#2ed573", "#1e90ff", "#a55eea",
@@ -290,7 +403,6 @@ class FloatingToolbar(QFrame):
 
         layout.addWidget(make_divider())
 
-        # Kalınlık önizleme, slider ve baskı göstergesi
         self.preview_dot = BrushPreviewDot(self)
         layout.addWidget(self.preview_dot)
 
@@ -305,7 +417,6 @@ class FloatingToolbar(QFrame):
         self.lbl_width.setFixedWidth(30)
         layout.addWidget(self.lbl_width)
 
-        # Canlı Baskı Göstergesi (Tablet algılandığında güncellenir)
         self.lbl_pressure = QLabel("Baskı: —")
         self.lbl_pressure.setFixedWidth(68)
         self.lbl_pressure.setStyleSheet("color: #7bed9f; font-size: 11px;")
@@ -314,13 +425,21 @@ class FloatingToolbar(QFrame):
 
         layout.addWidget(make_divider())
 
-        # Kontroller
         btn_undo = QPushButton()
         btn_undo.setIcon(create_tool_icon("undo"))
         btn_undo.setIconSize(QSize(18, 18))
         btn_undo.setToolTip("Geri Al (Ctrl+Z)")
         btn_undo.clicked.connect(self.canvas.undo)
         layout.addWidget(btn_undo)
+
+        # Not Defteri Sayfası Butonu (Çizgili / Kareli / Noktalı geçişli)
+        self.btn_notebook = QPushButton(" Defter")
+        self.btn_notebook.setIcon(create_tool_icon("notebook"))
+        self.btn_notebook.setIconSize(QSize(18, 18))
+        self.btn_notebook.setCheckable(True)
+        self.btn_notebook.setToolTip("Not Defteri Sayfası (Tekrar tıklayarak Çizgili / Kareli / Noktalı değiştir)")
+        self.btn_notebook.clicked.connect(self.canvas.toggle_notebook_mode)
+        layout.addWidget(self.btn_notebook)
 
         btn_desktop = QPushButton(" Masaüstü")
         btn_desktop.setIcon(create_tool_icon("desktop"))
@@ -356,6 +475,19 @@ class FloatingToolbar(QFrame):
         self.adjustSize()
         screen_w = self.canvas.width()
         self.move(max(10, (screen_w - self.width()) // 2), 22)
+
+    def update_notebook_button(self, active: bool, paper_style: str):
+        self.btn_notebook.setChecked(active)
+        if not active:
+            self.btn_notebook.setText(" Defter")
+        else:
+            style_names = {
+                "lined": "Çizgili",
+                "grid": "Kareli",
+                "dotted": "Noktalı",
+            }
+            self.btn_notebook.setText(f" {style_names.get(paper_style, 'Defter')}")
+        self.adjustSize()
 
     def update_pressure_label(self, pressure: float):
         pct = int(round(pressure * 100))
@@ -480,11 +612,25 @@ class ScreenCanvas(QWidget):
         self.setGeometry(screen_geo)
 
         self.dpr = screen.devicePixelRatio()
-        phys_size = screen_geo.size() * self.dpr
-        self.pixmap = QPixmap(phys_size)
-        self.pixmap.setDevicePixelRatio(self.dpr)
-        self.pixmap.fill(Qt.GlobalColor.transparent)
-        self.history = [self.pixmap.copy()]
+        self.screen_size = screen_geo.size()
+        phys_size = self.screen_size * self.dpr
+
+        # Masaüstü katmanı ve Defter sayfası katmanı ayrı tutulur
+        self.desktop_pixmap = QPixmap(phys_size)
+        self.desktop_pixmap.setDevicePixelRatio(self.dpr)
+        self.desktop_pixmap.fill(Qt.GlobalColor.transparent)
+        self.desktop_history = [self.desktop_pixmap.copy()]
+
+        self.notebook_pixmap = QPixmap(phys_size)
+        self.notebook_pixmap.setDevicePixelRatio(self.dpr)
+        self.notebook_pixmap.fill(Qt.GlobalColor.transparent)
+        self.notebook_history = [self.notebook_pixmap.copy()]
+
+        # Gerçekçi kağıt dokuları önbelleği
+        self.notebook_mode = False
+        self.paper_styles = ["lined", "grid", "dotted"]
+        self.paper_style_idx = 0
+        self.paper_cache = {}
 
         self.tool = "fountain"
         self.color = QColor("#ff4757")
@@ -513,6 +659,46 @@ class ScreenCanvas(QWidget):
         QShortcut(QKeySequence("Ctrl+Z"), self, self.undo)
         QShortcut(QKeySequence("Escape"), self, QApplication.quit)
 
+    @property
+    def active_pixmap(self) -> QPixmap:
+        return self.notebook_pixmap if self.notebook_mode else self.desktop_pixmap
+
+    @active_pixmap.setter
+    def active_pixmap(self, value: QPixmap):
+        if self.notebook_mode:
+            self.notebook_pixmap = value
+        else:
+            self.desktop_pixmap = value
+
+    @property
+    def active_history(self) -> list:
+        return self.notebook_history if self.notebook_mode else self.desktop_history
+
+    def get_current_paper(self) -> QPixmap:
+        style = self.paper_styles[self.paper_style_idx]
+        if style not in self.paper_cache:
+            self.paper_cache[style] = build_notebook_page(self.screen_size, self.dpr, style)
+        return self.paper_cache[style]
+
+    def toggle_notebook_mode(self):
+        if not self.notebook_mode:
+            self.notebook_mode = True
+            self.paper_style_idx = 0
+            # Kağıt üzerinde koyu mürekkep görünümü için beyaz seçiliyse koyu mürekkebe geç
+            if self.color.name().lower() == "#ffffff":
+                self.toolbar.select_color("#1e272e")
+        else:
+            if self.paper_style_idx < len(self.paper_styles) - 1:
+                self.paper_style_idx += 1
+            else:
+                self.notebook_mode = False
+                if self.color.name().lower() == "#1e272e":
+                    self.toolbar.select_color("#ff4757")
+
+        current_style = self.paper_styles[self.paper_style_idx]
+        self.toolbar.update_notebook_button(self.notebook_mode, current_style)
+        self.update()
+
     def update_laser_trail(self):
         if not self.laser_segments:
             return
@@ -534,6 +720,9 @@ class ScreenCanvas(QWidget):
         self.update()
 
     def enable_desktop_mode(self):
+        if self.notebook_mode:
+            self.notebook_mode = False
+            self.toolbar.update_notebook_button(False, "lined")
         self.toolbar.hide()
         self.setWindowFlag(Qt.WindowType.WindowTransparentForInput, True)
         self.show()
@@ -549,19 +738,21 @@ class ScreenCanvas(QWidget):
         self.toolbar.raise_()
 
     def save_state(self):
-        if len(self.history) > 25:
-            self.history.pop(0)
-        self.history.append(self.pixmap.copy())
+        hist = self.active_history
+        if len(hist) > 25:
+            hist.pop(0)
+        hist.append(self.active_pixmap.copy())
 
     def undo(self):
-        if len(self.history) > 1:
-            self.history.pop()
-            self.pixmap = self.history[-1].copy()
+        hist = self.active_history
+        if len(hist) > 1:
+            hist.pop()
+            self.active_pixmap = hist[-1].copy()
             self.update()
 
     def clear_canvas(self):
         self.save_state()
-        self.pixmap.fill(Qt.GlobalColor.transparent)
+        self.active_pixmap.fill(Qt.GlobalColor.transparent)
         self.laser_segments.clear()
         self.update()
 
@@ -595,7 +786,7 @@ class ScreenCanvas(QWidget):
         mid1 = QPointF((p0.x() + p1.x()) * 0.5, (p0.y() + p1.y()) * 0.5)
         mid2 = QPointF((p1.x() + p2.x()) * 0.5, (p1.y() + p2.y()) * 0.5)
 
-        painter = QPainter(self.pixmap)
+        painter = QPainter(self.active_pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         painter.setPen(Qt.PenStyle.NoPen)
@@ -642,7 +833,6 @@ class ScreenCanvas(QWidget):
 
         if self.tool == "brush":
             if pressure is not None:
-                # Grafik tablet baskısı: hafif dokunuşta 0.12x, tam baskıda 2.3x
                 factor = 0.12 + (pressure ** 1.35) * 2.18
                 target_w = self.base_width * factor
                 return self.last_width * 0.4 + target_w * 0.6
@@ -654,7 +844,6 @@ class ScreenCanvas(QWidget):
                 target_w = self.base_width * factor
                 return self.last_width * 0.6 + target_w * 0.4
 
-        # Dolma kalem
         if pressure is not None:
             factor = 0.18 + (pressure ** 1.15) * 1.65
             target_w = self.base_width * factor
@@ -680,7 +869,7 @@ class ScreenCanvas(QWidget):
                 self.laser_segments.append((pos, pos, QColor(self.color), self.base_width, time.perf_counter()))
             return
 
-        painter = QPainter(self.pixmap)
+        painter = QPainter(self.active_pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setPen(Qt.PenStyle.NoPen)
         if self.tool == "eraser":
@@ -704,7 +893,6 @@ class ScreenCanvas(QWidget):
         pos_f = QPointF(pos)
         pressure = event.pressure()
 
-        # Araç çubuğu üzerindeyse tabletin butonlara tıklamasına izin ver
         if self.toolbar.isVisible() and self.toolbar.geometry().contains(pos):
             return False
 
@@ -733,7 +921,7 @@ class ScreenCanvas(QWidget):
         elif event.type() == QEvent.Type.TabletRelease:
             if self.drawing:
                 if self.tool == "arrow":
-                    painter = QPainter(self.pixmap)
+                    painter = QPainter(self.active_pixmap)
                     self.draw_custom_arrow(painter, self.start_point, pos_f)
                     painter.end()
                 self.drawing = False
@@ -784,7 +972,7 @@ class ScreenCanvas(QWidget):
             return
         if event.button() == Qt.MouseButton.LeftButton and self.drawing:
             if self.tool == "arrow":
-                painter = QPainter(self.pixmap)
+                painter = QPainter(self.active_pixmap)
                 self.draw_custom_arrow(painter, self.start_point, self.current_point)
                 painter.end()
             elif self.tool not in ("arrow", "laser"):
@@ -839,8 +1027,13 @@ class ScreenCanvas(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-        painter.fillRect(self.rect(), QColor(0, 0, 0, 2))
-        painter.drawPixmap(0, 0, self.pixmap)
+
+        if self.notebook_mode:
+            painter.drawPixmap(0, 0, self.get_current_paper())
+        else:
+            painter.fillRect(self.rect(), QColor(0, 0, 0, 2))
+
+        painter.drawPixmap(0, 0, self.active_pixmap)
 
         if self.laser_segments:
             now = time.perf_counter()
@@ -869,8 +1062,10 @@ class ScreenCanvas(QWidget):
         if not self.cursor_over_toolbar and self.mouse_pos.x() >= 0:
             if self.tool == "eraser":
                 r = (self.base_width * 2.8) / 2.0
-                painter.setPen(QPen(QColor("#ffffff"), 1.5))
-                painter.setBrush(QBrush(QColor(255, 255, 255, 40)))
+                outline = QColor("#2f3542") if self.notebook_mode else QColor("#ffffff")
+                fill = QColor(0, 0, 0, 25) if self.notebook_mode else QColor(255, 255, 255, 40)
+                painter.setPen(QPen(outline, 1.5))
+                painter.setBrush(QBrush(fill))
                 painter.drawEllipse(self.mouse_pos, r, r)
             elif self.tool == "highlighter":
                 r = (self.base_width * 2.6) / 2.0
@@ -892,7 +1087,8 @@ class ScreenCanvas(QWidget):
                 painter.drawEllipse(self.mouse_pos, 5.0, 5.0)
             else:
                 r = max(2.0, self.base_width / 2.0)
-                painter.setPen(QPen(QColor("#ffffff"), 1.5))
+                outline = QColor("#2f3542") if self.notebook_mode else QColor("#ffffff")
+                painter.setPen(QPen(outline, 1.5))
                 painter.setBrush(QBrush(self.color))
                 painter.drawEllipse(self.mouse_pos, r, r)
 
