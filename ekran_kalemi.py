@@ -1513,7 +1513,7 @@ class GlobalTabletFilter(QWidget):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    ikon_dosyasi = kaynak_yolu("ikon.ico")
+    ikon_dosyasi = kaynak_yolu("ikon.ico" if sys.platform == "win32" else "ikon.png")
     if os.path.exists(ikon_dosyasi):
         app.setWindowIcon(QIcon(ikon_dosyasi))
 
